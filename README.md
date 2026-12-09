@@ -90,6 +90,9 @@ python main.py --self-test
 .\DSP-Image-Processing-Studio-Milestone-1.exe --self-test
 ```
 
+The self-test reports 23 named checks: every one of the 21 advertised
+operations, a PNG save/load round trip, and the GUI operation registry.
+
 1. Open a PNG, JPEG, or BMP image.
 2. Choose a category tab and an operation.
 3. Enter the parameters and press **Apply Operation**.
