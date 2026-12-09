@@ -122,7 +122,7 @@ app.notebook.select(3)
 select(frequency, "low_pass")
 frequency.fields["cutoff"].value.set("1")
 frequency.submit()
-shot("14-validation-failure-rgb-frequency.png")
+shot("14-rgb-frequency-auto-grayscale.png")
 
 root.attributes("-topmost", False)
 app.close()

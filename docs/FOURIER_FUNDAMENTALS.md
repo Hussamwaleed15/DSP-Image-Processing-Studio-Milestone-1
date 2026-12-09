@@ -1,8 +1,8 @@
-# Phase 6 Fourier Fundamentals
+# Fourier Fundamentals
 
 ## Academic scope and classification
 
-Project 6 page 15 directly requires a two-dimensional Fourier transform, magnitude spectrum, filtering, and inverse transform. **TASK-007 implements only the authorized fundamentals:** direct DFT, direct IDFT, separable 2D DFT/IDFT, spectrum display, and reconstruction. Low/high-pass filters and masks are deliberately deferred.
+Project 6 page 15 directly requires a two-dimensional Fourier transform, magnitude spectrum, filtering, and inverse transform. This guide covers the fundamentals: direct DFT, direct IDFT, separable 2D DFT/IDFT, spectrum display, and reconstruction. Ideal low/high-pass filtering is described in `FREQUENCY_DOMAIN_FILTERING.md`.
 
 The course material's Z-transform background is **related foundation**, but it is not explicit DFT or FFT coverage. Complex exponentials, discrete Fourier sums, separability, spectrum centering, and logarithmic visualization are therefore labeled **REQUIRED ADDITIONAL KNOWLEDGE**. Repeated finite sums and linear-system ideas are **DERIVED FROM COURSE**. The official project specification, not a claim about lecture coverage, is the authority for this phase.
 
@@ -33,6 +33,8 @@ For an `H x W` image:
 
 The exponential product separates into a vertical factor and a horizontal factor. Therefore the implementation first transforms every row and then every column. The inverse performs direct IDFTs along both axes. For an `H x W` array, time is `O(H W^2 + W H^2)` and the working/output storage is `O(HW)`.
 
+**Matrix form.** The 1D DFT of a length-N vector is the matrix product `X = W_N x`, with `W_N[k,n] = exp(-j 2 pi k n / N)` (built by `dft_matrix`). Transforming every row is `f @ W_W` and transforming every column is `W_H @ (...)`, so `dft2` computes `F = W_H f W_W`; the inverse uses `exp(+j 2 pi k n / N) / N`. This is the same direct DFT sum (no FFT butterflies or radix splitting); NumPy only executes the multiply-adds. `k*n` is reduced modulo N before forming the angle to keep large matrices accurate. `direct_dft`/`direct_idft` remain as the literal term-by-term reference, and a test checks that both forms agree.
+
 For a 2D impulse whose only value is 1 at `(0,0)`, every frequency coefficient is `1+0j`. For a constant `2x3` image with value 5, `F[0,0]=30` and all other coefficients are zero within floating-point tolerance.
 
 The image-facing forward transform is grayscale-first: it accepts a nonempty 2D `uint8` image only. The inverse accepts a finite 2D numeric spectrum. Both preserve inputs and return independent complex storage.
@@ -60,9 +62,9 @@ Manual reconstruction example: a non-square image `[[0,10,30],[90,170,255]]` is 
 
 ## Educational size guard and limitations
 
-Direct DFT is intentionally slow. One-dimensional helpers reject lengths above 64, and image/spectrum functions reject dimensions above `32x32`. These guards prevent accidental UI freezes and make the educational limitation explicit. They are not an FFT substitute or a performance claim.
+The term-by-term 1D helpers reject lengths above 64. The matrix-form image/spectrum functions accept dimensions up to `1024x1024` (`MAX_IMAGE_DIMENSION`): a 512x512 low-pass filter (forward DFT, mask, inverse DFT) takes about 0.2 s and 1024x1024 about 1 s. Larger images should be reduced with Geometric → Scale first; the GUI says so in its error message.
 
-Magnitude alone cannot reconstruct an image because phase is missing. Log magnitude is for display and is not a transform coefficient array. No filtering, mask, FFT, frequency convolution, RGB frequency policy, or final GUI integration is part of TASK-007.
+Magnitude alone cannot reconstruct an image because phase is missing. Log magnitude is for display and is not a transform coefficient array. No FFT is used. In the GUI, RGB images are converted to grayscale (Y = 0.299R + 0.587G + 0.114B) before frequency processing.
 
 ## Oral-exam explanation
 
@@ -81,4 +83,4 @@ Magnitude alone cannot reconstruct an image because phase is missing. Log magnit
 7. **Why preserve complex output?** Discarding phase or imaginary components destroys information required for exact inversion.
 8. **Why a tolerance?** Floating-point approximations of complex exponentials leave tiny numerical residuals.
 9. **Why limit image size?** The direct separable algorithm remains polynomially expensive and is unsuitable for normal large images.
-10. **Are filters included?** No. TASK-007 stops before low/high-pass masks and Phase 7.
+10. **Are filters included?** Yes: ideal low-pass and high-pass masks, described in `FREQUENCY_DOMAIN_FILTERING.md`.

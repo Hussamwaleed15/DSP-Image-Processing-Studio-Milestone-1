@@ -1,4 +1,4 @@
-"""From-scratch grayscale histogram processing for Phase 5."""
+"""From-scratch grayscale histogram processing."""
 
 from __future__ import annotations
 
@@ -8,19 +8,21 @@ from core.image_manager import validate_image_array
 
 
 def _validate_grayscale(image: np.ndarray) -> None:
-    """Require the canonical, nonempty Phase 5 grayscale image contract."""
+    """Require the canonical, nonempty grayscale image contract."""
     validate_image_array(image)
     if image.ndim != 2:
-        raise ValueError("Phase 5 histogram processing requires a grayscale (H, W) image.")
+        raise ValueError("Histogram processing requires a grayscale (H, W) image.")
 
 
 def compute_histogram(image: np.ndarray) -> np.ndarray:
-    """Return explicit counts h(k) for all uint8 intensities k=0..255."""
+    """Return explicit counts h(k) for all uint8 intensities k=0..255.
+
+    ``np.add.at`` adds 1 to ``counts[k]`` once for every pixel whose value is
+    k; it is the vectorised form of ``for value in image: counts[value] += 1``.
+    """
     _validate_grayscale(image)
     counts = np.zeros(256, dtype=np.int64)
-    for row in image:
-        for value in row:
-            counts[int(value)] += 1
+    np.add.at(counts, image.reshape(-1), 1)
     return counts
 
 
@@ -56,36 +58,22 @@ def histogram_equalization(image: np.ndarray) -> np.ndarray:
             mapped = 255.0
         lookup[level] = np.uint8(np.floor(mapped + 0.5))
 
-    result = np.zeros(image.shape, dtype=np.uint8)
-    for y in range(image.shape[0]):
-        for x in range(image.shape[1]):
-            result[y, x] = lookup[int(image[y, x])]
-    return result
+    # Apply the 256-entry lookup table to every pixel at once.
+    return lookup[image]
 
 
 def contrast_stretching(image: np.ndarray) -> np.ndarray:
     """Stretch a nonconstant grayscale image from its extrema to 0..255."""
     _validate_grayscale(image)
-    minimum = 255
-    maximum = 0
-    for row in image:
-        for value in row:
-            intensity = int(value)
-            if intensity < minimum:
-                minimum = intensity
-            if intensity > maximum:
-                maximum = intensity
+    minimum = int(image.min())
+    maximum = int(image.max())
 
     if minimum == maximum:
         return image.copy()
 
-    result = np.zeros(image.shape, dtype=np.uint8)
     denominator = maximum - minimum
-    for y in range(image.shape[0]):
-        for x in range(image.shape[1]):
-            numerator = 255 * (int(image[y, x]) - minimum)
-            # Exact nonnegative rational half-up rounding avoids 127.5 becoming
-            # 127.499999... in binary floating-point arithmetic.
-            rounded = (2 * numerator + denominator) // (2 * denominator)
-            result[y, x] = np.uint8(rounded)
-    return result
+    numerator = 255 * (image.astype(np.int64) - minimum)
+    # Exact nonnegative rational half-up rounding avoids 127.5 becoming
+    # 127.499999... in binary floating-point arithmetic.
+    rounded = (2 * numerator + denominator) // (2 * denominator)
+    return rounded.astype(np.uint8)

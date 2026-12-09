@@ -59,8 +59,15 @@ def test_sharpen_sobel_signed_intermediate_and_emboss():
     rising=np.tile(np.array([0,0,255],np.uint8),(3,1)); falling=255-rising
     assert edge_detection(rising)[1,1]==255
     assert edge_detection(falling)[1,1]==255
-    # True emboss convolution center is -19, then bias 128 => 109.
-    assert emboss(ramp)[1,1]==109
+    # Zero-sum emboss kernel: true convolution center is
+    # sum of flipped kernel * ramp = -24, plus the 128 bias => 104.
+    k=np.array([[-2,-1,0],[-1,0,1],[0,1,2]],float)[::-1,::-1]
+    expected=int(np.floor(np.sum(k*ramp.astype(float))+128+0.5))
+    assert expected==104
+    assert emboss(ramp)[1,1]==104
+    # Away from the zero-padded border a flat image has no relief, so even a
+    # bright level maps to the 128 bias instead of saturating at 255.
+    assert np.all(emboss(np.full((5,5),200,np.uint8))[1:-1,1:-1]==128)
 
 def test_point_operations_already_enforce_canonical_contract():
     from core.point_operations import (adjust_brightness, adjust_contrast,

@@ -1,6 +1,6 @@
 """Simple from-scratch Member 1 point operations.
 
-Every function validates the Phase 2 canonical image contract, leaves its input
+Every function validates the canonical image contract, leaves its input
 unchanged, and returns an independent canonical image.  Pillow and ready-made
 image-processing helpers are not used.
 """

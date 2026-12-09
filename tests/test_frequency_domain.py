@@ -166,7 +166,7 @@ def test_dft2_rejects_invalid_image_contract(bad):
 def test_size_guards_reject_accidental_large_workloads():
     with pytest.raises(ValueError, match="educational limit"):
         direct_dft(np.zeros(MAX_1D_LENGTH + 1, dtype=np.float64))
-    with pytest.raises(ValueError, match="educational direct-DFT limit"):
+    with pytest.raises(ValueError, match="direct-DFT limit"):
         dft2(np.zeros((1, MAX_IMAGE_DIMENSION + 1), dtype=np.uint8))
 
 

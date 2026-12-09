@@ -4,7 +4,7 @@ import tkinter as tk
 import numpy as np
 import pytest
 
-from core.frequency_domain import ideal_low_pass_mask
+from core.frequency_domain import MAX_IMAGE_DIMENSION, ideal_low_pass_mask
 from ui.main_window import StudioApplication
 
 
@@ -108,22 +108,25 @@ def test_cutoff_uses_current_not_original_or_preview_dimensions(app):
 
 
 @pytest.mark.parametrize("category_index", [2, 3])
-def test_grayscale_only_categories_reject_rgb(app, category_index):
+def test_grayscale_categories_convert_rgb_automatically(app, category_index):
     _root, studio = app
-    load_current(studio, (8, 10), rgb=True)
+    rgb = load_current(studio, (8, 10), rgb=True)
     panel = studio.operation_panels[category_index]
     select(panel, panel.specs[0].key)
-    assert panel.submit() is None
-    assert "grayscale" in panel.message.get()
+    assert panel.submit() is not None
+    # The first operation in both categories is view-only: the colour image
+    # is analysed through its grayscale version but is not replaced.
+    assert np.array_equal(studio.state.current, rgb)
+    assert "grayscale" in studio.status.get()
 
 
 def test_frequency_educational_dimension_limit_tracks_core(app):
     _root, studio = app
-    load_current(studio, (33, 2))
+    load_current(studio, (MAX_IMAGE_DIMENSION + 1, 2))
     panel = studio.operation_panels[3]
     select(panel, "spectrum")
     assert panel.submit() is None
-    assert "32×32" in panel.message.get()
+    assert f"{MAX_IMAGE_DIMENSION}×{MAX_IMAGE_DIMENSION}" in panel.message.get()
 
 
 def test_additional_core_contract_reconciliation(app):

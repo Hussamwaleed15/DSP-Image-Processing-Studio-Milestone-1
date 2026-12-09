@@ -105,7 +105,7 @@ def gui():
 
 def test_gui_smoke_and_local_behaviors(gui, tmp_path):
     root, app = gui
-    assert "Phase 9" in root.title()
+    assert root.title() == "DSP Image Processing Studio"
     assert len(app.operation_panels) == len(CATEGORIES) == 5
     assert str(app.save_button["state"]) == "disabled"
     assert not app.original_view.has_image and not app.processed_view.has_image

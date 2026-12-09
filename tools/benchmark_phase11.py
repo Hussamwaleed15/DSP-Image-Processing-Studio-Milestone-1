@@ -5,6 +5,9 @@ from pathlib import Path
 import matplotlib, numpy as np
 from PIL import Image, __version__ as pillow_version
 
+# Allow running as "python tools/benchmark_phase11.py" from the project root.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from core.frequency_domain import dft2, frequency_filter, reconstruct_uint8
 from core.geometric import rotate, scale, translate
 from core.histogram import compute_histogram, histogram_equalization

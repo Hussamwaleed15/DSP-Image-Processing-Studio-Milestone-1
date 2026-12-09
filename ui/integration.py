@@ -1,4 +1,4 @@
-"""Phase 10 production dispatch over the approved, unchanged Core APIs."""
+"""Dispatch GUI operation requests to the core processing functions."""
 
 from __future__ import annotations
 
@@ -43,6 +43,11 @@ class IntegrationResult:
     signed_result: np.ndarray | None = None
     display_policy: str | None = None
     elapsed_seconds: float = 0.0
+    note: str | None = None
+
+
+GRAYSCALE_CATEGORIES = frozenset({"Histogram Processing", "Frequency Domain"})
+AUTO_GRAYSCALE_NOTE = "auto-grayscale"
 
 
 def _run(request: dict, image: np.ndarray) -> IntegrationResult:
@@ -71,6 +76,17 @@ def _run(request: dict, image: np.ndarray) -> IntegrationResult:
             "emboss": lambda: emboss(image),
         }
         return IntegrationResult(functions[operation]())
+
+    if category in GRAYSCALE_CATEGORIES and image.ndim == 3:
+        # Histogram and Fourier processing are defined on one intensity
+        # channel, so colour input is converted with Y = 0.299R + 0.587G + 0.114B.
+        gray = rgb_to_grayscale(image)
+        outcome = _run(request, gray)
+        # A view-only operation leaves the colour image itself untouched.
+        return IntegrationResult(
+            outcome.image, outcome.visualization, outcome.visualization_data,
+            outcome.signed_result, outcome.display_policy, note=AUTO_GRAYSCALE_NOTE,
+        )
 
     if category == "Histogram Processing":
         if operation == "histogram":
@@ -122,4 +138,5 @@ def dispatch_operation(request: dict, image: np.ndarray) -> IntegrationResult:
         outcome.signed_result,
         outcome.display_policy,
         perf_counter() - started,
+        outcome.note,
     )

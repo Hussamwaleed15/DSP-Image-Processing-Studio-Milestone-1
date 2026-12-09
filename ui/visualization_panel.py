@@ -1,4 +1,4 @@
-"""Embedded, replaceable Phase 9 histogram and spectrum presentation panels."""
+"""Embedded histogram and spectrum presentation panels."""
 from tkinter import ttk
 import numpy as np
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg

@@ -1,111 +1,143 @@
 # DSP Image Processing Studio
 
-## Final release status
+A desktop image editor built for the Digital Signal Processing course (`DSP Projects.pdf`, Project 6, *Build Your Own Digital Image Editor Using DSP*). Every processing algorithm is implemented from scratch on NumPy arrays; libraries are used only for loading, saving, displaying, and plotting.
 
-DSP Image Processing Studio is a complete university desktop project for studying image processing through readable, from-scratch implementations. All fourteen project phases have completed their technical work. Phases 0–12 received independent approval; Phase 13 is the final packaging, clean-installation, synchronization, and release-readiness phase.
+## Features
 
-The application implements 21 integrated operations across all five required categories from `DSP Projects.pdf`, Project 6, pages 14–17:
+21 operations across the five required categories:
 
-1. Point operations: brightness, contrast, negative, RGB-to-grayscale, gamma correction, and thresholding.
-2. Spatial filtering: mean, Gaussian, median, sharpening, Sobel edge detection, and emboss.
-3. Histogram processing: histogram generation, equalization, and contrast stretching.
-4. Frequency-domain processing: magnitude spectrum, ideal low-pass, and ideal high-pass filtering using a direct separable DFT/IDFT.
-5. Geometric transformations: translation, scaling, and rotation with nearest-neighbor or bilinear interpolation where applicable.
+| Category | Operations |
+|---|---|
+| Point operations | Brightness, contrast, negative, RGB → grayscale, gamma correction, thresholding |
+| Spatial filtering | Mean, Gaussian, median, sharpening, Sobel edge detection, emboss |
+| Histogram processing | Histogram display, equalization, contrast stretching |
+| Frequency domain | Magnitude spectrum, ideal low-pass, ideal high-pass (direct DFT/IDFT) |
+| Geometric | Translation, scaling, rotation (nearest-neighbour or bilinear interpolation) |
 
-The original image is immutable. Operations can be chained on the current image, with bounded undo history, reset, validation, visualizations, and atomic saving.
+Also included:
 
-## Academic and implementation boundaries
+- Side-by-side original and processed views, with histogram and spectrum plots.
+- Operations can be chained on the current image; the original is never modified.
+- Undo (last 10 steps), reset, operation history with processing time, and safe saving to PNG, JPEG, or BMP.
+- Colour images are converted to grayscale automatically for histogram and frequency operations, and the history notes when that happens.
+- Processing runs in a background thread, so the window keeps repainting during long operations.
 
-- Core processing algorithms are implemented from scratch.
-- NumPy is used for arrays and basic numerical operations; `numpy.fft` is not used.
-- Pillow is limited to image input, output, and display preparation.
-- Matplotlib is limited to visualization.
-- OpenCV, SciPy processing functions, scikit-image, and equivalent processing substitutes are not used.
-- Frequency processing is intentionally grayscale-only and limited to 32×32 because the direct educational DFT is computationally expensive.
-- Original course PDFs are verification references and are not included in the public repository.
+## How the algorithms are implemented
+
+- **Convolution** is true 2D convolution (kernel flipped on both axes) with zero padding. It loops over the kernel taps and processes the whole image per tap, so a 3×3 filter is 9 vectorised multiply-adds instead of one Python iteration per pixel.
+- **Mean and Gaussian blur** use kernel separability (`G(x, y) = g(x)·g(y)`): one pass along rows, then one along columns.
+- **Median** gathers the k² shifted copies of each image strip, sorts them, and takes the middle value.
+- **DFT** is the direct transform in matrix form, `F = W_H · f · W_W` with `W[k, n] = exp(-2πi·kn/N)`. It is not an FFT. The term-by-term 1D sums (`direct_dft`, `direct_idft`) are kept as a reference, and a test checks that both forms agree.
+- **Geometric transforms** use inverse mapping evaluated on the whole output coordinate grid.
+
+Library boundaries:
+
+- NumPy: arrays and basic arithmetic only. No `numpy.fft`, `numpy.histogram`, or ready-made filters.
+- Pillow: image input/output and display resizing only.
+- Matplotlib: plotting precomputed values only.
+- OpenCV, SciPy, and scikit-image are not used.
+
+See `docs/` for the mathematics of each operation, and `docs/LIBRARY_POLICY.md` for the full rules.
+
+## Performance
+
+Measured on a 4000×3000 RGB image (12 MP):
+
+| Operation | Time |
+|---|---|
+| Mean blur 3×3 | ≈ 1.8 s |
+| Gaussian blur 7×7 (grayscale) | ≈ 1.0 s |
+| Median 3×3 | ≈ 4.7 s |
+| Sobel edges | ≈ 2.7 s |
+| Histogram equalization (grayscale) | ≈ 0.06 s |
+| Rotation 30°, bilinear | ≈ 5.9 s |
+
+At 512×512, every spatial filter takes about 0.1 s or less. A frequency filter (DFT, mask, inverse DFT) takes about 0.2 s at 512×512 and about 1 s at 1024×1024. Images larger than 1024×1024 should be reduced with **Geometric → Scale** before frequency operations.
 
 ## Requirements
 
-- Windows 11
-- Python 3.12
-- Tk 8.6 through the Python installation
-- Packages pinned in `requirements.txt`
+- Python 3.12 with Tkinter (included in the python.org installers on Windows and macOS; on Debian/Ubuntu install `python3-tk`)
+- The packages pinned in `requirements.txt`
 
-## Clean installation
+## Installation
 
-Open PowerShell in the project directory:
+Windows (PowerShell):
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pip check
 ```
 
-## Run the application
+Linux / macOS:
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+## Run
+
+```bash
+python main.py        # from inside the activated virtual environment
+```
+
+The private Milestone 1 release also provides a standalone Windows executable.
+It does not require Python. To verify a source checkout or executable without
+opening the GUI:
 
 ```powershell
-.\.venv\Scripts\python.exe main.py
+python main.py --self-test
+.\DSP-Image-Processing-Studio-Milestone-1.exe --self-test
 ```
 
-Load a PNG, JPEG, or BMP image, choose a category and operation, enter the required parameters, and select **Apply Operation**. Frequency operations require a grayscale image no larger than 32×32.
+1. Open a PNG, JPEG, or BMP image.
+2. Choose a category tab and an operation.
+3. Enter the parameters and press **Apply Operation**.
+4. Use **Save As…** to save the processed image.
 
-## Verification
+## Tests
 
-Run the complete unique regression suite:
+```bash
+python -m pytest -q
+```
+
+The GUI tests need a display; on a headless Linux machine, use `xvfb-run -a python -m pytest -q`.
+
+## Build the Windows executable
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q --basetemp=.pytest-final-full
+python -m pip install -r requirements-build.txt
+.\build_windows.ps1
 ```
 
-Expected result: `466 passed`.
+The script builds `dist\DSP-Image-Processing-Studio-Milestone-1.exe` and then
+runs its packaged self-test. GitHub Actions repeats the regression, build, and
+self-test steps and publishes the executable as a private workflow artifact.
 
-Run the four actual-Tk shards separately in clean processes:
+## Project structure
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_phase10_integration.py --basetemp=.pytest-final-tk-a
-.\.venv\Scripts\python.exe -m pytest -q tests/test_gui_phase9.py --basetemp=.pytest-final-tk-b
-.\.venv\Scripts\python.exe -m pytest -q tests/test_gui_phase9_r1.py --basetemp=.pytest-final-tk-c
-.\.venv\Scripts\python.exe -m pytest -q tests/test_gui_phase9_r2.py --basetemp=.pytest-final-tk-d
-```
+| Path | Contents |
+|---|---|
+| `main.py` | Application entry point |
+| `core/` | Image I/O, editing state, and all processing algorithms (no GUI code) |
+| `ui/` | Tkinter window, controls, operation dispatch, and visualisations |
+| `tests/` | Unit, integration, GUI, and regression tests with independently calculated expected values |
+| `tools/` | Benchmark, stress-test, and screenshot helpers |
+| `docs/` | Mathematics, architecture, requirements traceability, and course mapping |
+| `docs/project-history/` | Internal process reports kept for reference |
 
-Expected results: `29 + 21 + 6 + 68 = 124 passed`. These tests overlap the 466-test suite and must not be added to it.
+## Team responsibilities
 
-Additional checks:
-
-```powershell
-.\.venv\Scripts\python.exe -m compileall -q main.py core ui tests tools
-.\.venv\Scripts\python.exe -m pip check
-```
-
-## Project map
-
-- `main.py` — application entry point.
-- `core/` — image state and mathematical processing implementations.
-- `ui/` — Tkinter controls, dispatch, main window, and visualizations.
-- `tests/` — independently calculated unit, integration, GUI, robustness, and QA tests.
-- `tools/` — benchmark, stress, and controlled screenshot helpers.
-- `docs/` — architecture, contracts, mathematics, traceability, limitations, phase reports, and audit history.
-- `artifacts/` — approved test and demonstration evidence retained for traceability.
-
-## Six-member defense allocation
-
-1. Point operations.
-2. Spatial filtering and convolution.
-3. Histogram processing.
-4. Direct DFT/IDFT and frequency filtering.
-5. Geometric transformations and interpolation.
-6. GUI, image state, integration, validation, evidence, and demonstration coordination.
-
-The separate academic submission package contains the editable report and presentation, six member guides, mathematical appendix, viva preparation, live demonstration script, Arabic study guide, and reproduction guide.
+1. Point operations
+2. Spatial filtering and convolution
+3. Histogram processing
+4. DFT/IDFT and frequency filtering
+5. Geometric transformations and interpolation
+6. GUI, image state, integration, and testing
 
 ## Known limitations
 
-- Direct DFT and some educational pixel loops are synchronous and may temporarily pause the GUI.
-- Zero padding can darken borders, and ideal frequency masks can introduce ringing.
-- JPEG output is lossy.
-- Atomic replacement avoids partial visible files but does not claim directory-synchronized power-loss durability.
-- Student names, IDs, section, academic year, and submission date remain administrative placeholders until supplied by the team.
-
-## Publication status
-
-The repository contents are prepared for publication, but no staging, commit, remote creation, push, merge, or publication is authorized without explicit project-owner approval.
+- Zero padding darkens image borders after blurring, and ideal (sharp-cutoff) frequency masks cause ringing. Both are expected behaviour of these textbook definitions.
+- Frequency operations are limited to 1024×1024 because the direct DFT is O(N³).
+- JPEG output is lossy (saved at quality 95).
+- Geometric results are limited to 100 megapixels; larger scale factors are refused with a message instead of running out of memory.

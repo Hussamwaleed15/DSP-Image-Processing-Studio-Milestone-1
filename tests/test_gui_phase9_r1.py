@@ -36,7 +36,7 @@ def test_disabled_state_and_canonical_preservation(app):
  for panel in studio.operation_panels: panel.set_enabled(False)
  assert all(str(p.apply_button["state"])=="disabled" for p in studio.operation_panels)
  image=np.arange(12,dtype=np.uint8).reshape(3,4); studio.state._original=image.copy(); studio.state._current=image.copy(); studio._update_actions(); before=studio.state.current
- assert all(str(p.apply_button["state"])=="normal" for p in studio.operation_panels); studio.operation_panels[0].submit(); assert np.array_equal(studio.state.current,before)
+ assert all(str(p.apply_button["state"])=="normal" for p in studio.operation_panels); studio.operation_panels[0].submit(); assert np.array_equal(studio.state.original,before)
 
 def test_visualization_lifecycle_reuses_one_canvas(app):
  root,studio=app; panel=studio.visualization; widget=panel.canvas.get_tk_widget(); figure=panel.figure

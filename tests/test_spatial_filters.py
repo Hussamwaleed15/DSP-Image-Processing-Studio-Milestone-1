@@ -45,8 +45,8 @@ def test_sharpen_and_emboss_manual_center():
     # sharpen center = 5*50-20-40-60-80 = 50
     assert sharpen(ramp)[1,1]==50
     flat=np.full((3,3),100,np.uint8)
-    # The chosen emboss kernel sums to one, so flat 100 maps to 100+128=228.
-    assert emboss(flat)[1,1]==228
+    # The emboss kernel sums to zero, so a flat region maps to the 128 bias.
+    assert emboss(flat)[1,1]==128
     # emboss kernel is asymmetric; a horizontal ramp has a nonzero orientation response.
     assert emboss(ramp)[1,1] != 128
 

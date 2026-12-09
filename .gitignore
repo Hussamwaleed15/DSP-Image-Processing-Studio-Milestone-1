@@ -21,6 +21,7 @@ Desktop.ini
 *.swp
 build/
 dist/
+*.spec
 *.egg-info/
 
 # Secrets and local configuration

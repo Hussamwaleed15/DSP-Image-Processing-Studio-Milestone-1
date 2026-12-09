@@ -127,7 +127,7 @@ def test_inputs_are_immutable_and_outputs_independent():
         ((3,), 1, TypeError),
         ((True, 5), 1, TypeError),
         ((0, 5), 1, ValueError),
-        ((33, 2), 1, ValueError),
+        ((1025, 2), 1, ValueError),
         ((3, 5), True, TypeError),
         ((3, 5), np.nan, ValueError),
         ((3, 5), -1, ValueError),

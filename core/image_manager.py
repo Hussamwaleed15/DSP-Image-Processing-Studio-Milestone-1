@@ -158,7 +158,12 @@ def save_image(
         )
         os.close(descriptor)
         temporary_path = Path(temporary_name)
-        Image.fromarray(image, mode=mode).save(temporary_path)
+        options = {}
+        if target.suffix.lower() in {".jpg", ".jpeg"}:
+            # Pillow's default JPEG quality (75) visibly degrades processed
+            # images; 95 keeps compression artefacts small.
+            options = {"quality": 95, "subsampling": 0}
+        Image.fromarray(image, mode=mode).save(temporary_path, **options)
         with temporary_path.open("r+b") as encoded:
             encoded.flush()
             os.fsync(encoded.fileno())

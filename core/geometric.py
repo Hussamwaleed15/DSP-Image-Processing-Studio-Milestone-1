@@ -1,4 +1,4 @@
-"""From-scratch inverse-mapped geometric transformations for Phase 8."""
+"""From-scratch inverse-mapped geometric transformations."""
 
 from __future__ import annotations
 
@@ -42,31 +42,86 @@ def _fill(image, value):
     return np.array(converted[0] if image.ndim == 2 else converted, dtype=np.float64)
 
 
-def _sample(image, y, x, interpolation, fill):
-    height, width = image.shape[:2]
-    if interpolation == "nearest":
-        iy, ix = math.floor(y + 0.5), math.floor(x + 0.5)
-        if 0 <= iy < height and 0 <= ix < width:
-            return image[iy, ix].astype(np.float64) if image.ndim == 3 else float(image[iy, ix])
-        return fill
-    y0, x0 = math.floor(y), math.floor(x)
-    fy, fx = y - y0, x - x0
-    total = np.zeros(3, dtype=np.float64) if image.ndim == 3 else 0.0
-    for iy, wy in ((y0, 1.0 - fy), (y0 + 1, fy)):
-        for ix, wx in ((x0, 1.0 - fx), (x0 + 1, fx)):
-            sample = image[iy, ix] if 0 <= iy < height and 0 <= ix < width else fill
-            total = total + np.asarray(sample, dtype=np.float64) * wy * wx
-    return total
+def _gather(image, rows, columns, inside, fill):
+    """Read image[rows, columns] where ``inside`` is true, else the fill value."""
+    safe_rows = np.where(inside, rows, 0.0).astype(np.intp)
+    safe_columns = np.where(inside, columns, 0.0).astype(np.intp)
+    samples = image[safe_rows, safe_columns].astype(np.float64)
+    if image.ndim == 3:
+        return np.where(inside[..., None], samples, fill)
+    return np.where(inside, samples, fill)
+
+
+# Largest result a geometric transform may produce (about 10000 x 10000).
+# Larger requests are refused up front instead of exhausting memory.
+MAX_OUTPUT_PIXELS = 100_000_000
+# Output rows are computed in strips of at most this many pixels, which keeps
+# the temporary coordinate grids small even for very large images.
+_STRIP_PIXELS = 1_000_000
+
+
+def _check_output_size(height, width):
+    if height * width > MAX_OUTPUT_PIXELS:
+        raise ValueError(
+            f"The result would be {width}×{height} pixels; the maximum is "
+            f"{MAX_OUTPUT_PIXELS // 1_000_000} megapixels. Use a smaller factor."
+        )
 
 
 def _render(image, output_shape, inverse, interpolation, fill):
-    channels = () if image.ndim == 2 else (3,)
-    result = np.zeros(tuple(output_shape) + channels, dtype=np.float64)
-    for y in range(output_shape[0]):
-        for x in range(output_shape[1]):
-            source_x, source_y = inverse(float(x), float(y))
-            result[y, x] = _sample(image, source_y, source_x, interpolation, fill)
-    return to_uint8(result)
+    """Inverse mapping: for every output pixel, find its source location.
+
+    ``inverse`` maps output coordinates (x, y) to source coordinates.  It is
+    evaluated on whole coordinate grids, one horizontal strip of output rows
+    at a time, so every pixel of a strip is computed in one vectorised step.
+    """
+    output_height, output_width = output_shape
+    _check_output_size(output_height, output_width)
+    result = np.empty((output_height, output_width) + image.shape[2:], dtype=np.uint8)
+    rows_per_strip = max(1, _STRIP_PIXELS // output_width)
+    for top in range(0, output_height, rows_per_strip):
+        bottom = min(output_height, top + rows_per_strip)
+        result[top:bottom] = _render_rows(
+            image, top, bottom, output_width, inverse, interpolation, fill
+        )
+    return result
+
+
+def _render_rows(image, top, bottom, output_width, inverse, interpolation, fill):
+    """Render output rows ``top``..``bottom - 1`` by inverse mapping."""
+    height, width = image.shape[:2]
+    out_y, out_x = np.meshgrid(
+        np.arange(top, bottom, dtype=np.float64),
+        np.arange(output_width, dtype=np.float64),
+        indexing="ij",
+    )
+    source_x, source_y = inverse(out_x, out_y)
+    source_x = np.broadcast_to(np.asarray(source_x, dtype=np.float64), out_x.shape)
+    source_y = np.broadcast_to(np.asarray(source_y, dtype=np.float64), out_y.shape)
+
+    if interpolation == "nearest":
+        # Half-up rounding to the nearest source pixel centre.
+        rows = np.floor(source_y + 0.5)
+        columns = np.floor(source_x + 0.5)
+        inside = (rows >= 0) & (rows < height) & (columns >= 0) & (columns < width)
+        return to_uint8(_gather(image, rows, columns, inside, fill))
+
+    # Bilinear: weighted average of the four surrounding pixels,
+    # f = sum (1-|dy|)(1-|dx|) f(y_i, x_j); outside samples use the fill value.
+    y0 = np.floor(source_y)
+    x0 = np.floor(source_x)
+    fy = source_y - y0
+    fx = source_x - x0
+    total = np.zeros(out_x.shape + image.shape[2:], dtype=np.float64)
+    for rows, wy in ((y0, 1.0 - fy), (y0 + 1.0, fy)):
+        for columns, wx in ((x0, 1.0 - fx), (x0 + 1.0, fx)):
+            inside = (rows >= 0) & (rows < height) & (columns >= 0) & (columns < width)
+            sample = _gather(image, rows, columns, inside, fill)
+            if image.ndim == 3:
+                total = total + sample * wy[..., None] * wx[..., None]
+            else:
+                total = total + sample * wy * wx
+    return to_uint8(total)
 
 
 def translate(image, tx, ty, *, interpolation="nearest", fill=0):
@@ -94,6 +149,7 @@ def scale(image, sx, sy=None, *, interpolation="nearest", antialias=False, fill=
         source = gaussian_blur(image, size=size, sigma=sigma)
     height = max(1, math.floor(image.shape[0] * scale_y + 0.5))
     width = max(1, math.floor(image.shape[1] * scale_x + 0.5))
+    _check_output_size(height, width)
     background = _fill(image, fill)
     return _render(source, (height, width),
                    lambda x, y: ((x + 0.5) / scale_x - 0.5, (y + 0.5) / scale_y - 0.5),

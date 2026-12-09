@@ -1,4 +1,16 @@
-"""Educational direct DFT/IDFT fundamentals without FFT or filters."""
+"""From-scratch DFT/IDFT and ideal frequency-domain filters (no FFT).
+
+Two equivalent forms of the same definition are provided:
+
+* ``direct_dft`` / ``direct_idft`` evaluate the defining 1D sum
+  X[k] = sum_n x[n] exp(-2 pi i k n / N) term by term.  They are kept as a
+  readable reference implementation for short signals.
+* ``dft2`` / ``idft2`` use the matrix form of the same sum.  The DFT of a
+  length-N signal is X = W_N x with W_N[k, n] = exp(-2 pi i k n / N), so the
+  separable 2D DFT of an H x W image is F = W_H f W_W (rows, then columns).
+  This is still the direct DFT (O(N^2) work per row), not a fast Fourier
+  transform; NumPy's matrix product only performs the multiply-adds.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +23,7 @@ from core.image_manager import validate_image_array
 
 
 MAX_1D_LENGTH = 64
-MAX_IMAGE_DIMENSION = 32
+MAX_IMAGE_DIMENSION = 1024
 
 
 def _validate_signal(signal: np.ndarray, *, label: str) -> np.ndarray:
@@ -45,11 +57,15 @@ def _validate_spectrum(spectrum: np.ndarray) -> np.ndarray:
         raise ValueError("Spectrum cannot contain NaN or infinity.")
     if max(spectrum.shape) > MAX_IMAGE_DIMENSION:
         raise ValueError(
-            "Spectrum dimensions exceed the educational limit of "
+            "Spectrum dimensions exceed the direct-DFT limit of "
             f"{MAX_IMAGE_DIMENSION}x{MAX_IMAGE_DIMENSION}."
         )
     return spectrum
 
+
+# ---------------------------------------------------------------------------
+# 1D reference implementation: the defining sums, evaluated term by term.
+# ---------------------------------------------------------------------------
 
 def direct_dft(signal: np.ndarray) -> np.ndarray:
     """Return the direct one-dimensional DFT using its defining sum."""
@@ -79,77 +95,108 @@ def direct_idft(spectrum: np.ndarray) -> np.ndarray:
     return result
 
 
+# ---------------------------------------------------------------------------
+# 2D transforms: the same sums written as matrix products.
+# ---------------------------------------------------------------------------
+
+def dft_matrix(length: int, *, inverse: bool = False) -> np.ndarray:
+    """Return the N x N DFT matrix W[k, n] = exp(-2 pi i k n / N).
+
+    With ``inverse=True`` the matrix is exp(+2 pi i k n / N) / N, so that
+    ``dft_matrix(N, inverse=True) @ dft_matrix(N)`` is the identity.  The
+    product k*n is reduced modulo N before dividing, which keeps every angle
+    in [0, 2 pi) and the matrix accurate for large N.
+    """
+    if isinstance(length, (bool, np.bool_)) or not isinstance(length, (int, np.integer)):
+        raise TypeError("DFT length must be an integer.")
+    if length <= 0:
+        raise ValueError("DFT length must be positive.")
+    index = np.arange(int(length), dtype=np.int64)
+    phase = np.outer(index, index) % length
+    sign = 1.0 if inverse else -1.0
+    matrix = np.exp(sign * 2j * np.pi * phase / length)
+    return matrix / length if inverse else matrix
+
+
 def dft2(image: np.ndarray) -> np.ndarray:
-    """Apply the direct DFT to rows and then columns of a grayscale image."""
+    """Separable 2D DFT of a grayscale image: F = W_H @ f @ W_W."""
     validate_image_array(image)
     if image.ndim != 2:
-        raise ValueError("The Phase 6 DFT requires a grayscale (H, W) image.")
+        raise ValueError("The 2D DFT requires a grayscale (H, W) image.")
     if max(image.shape) > MAX_IMAGE_DIMENSION:
         raise ValueError(
-            "Image dimensions exceed the educational direct-DFT limit of "
+            "Image dimensions exceed the direct-DFT limit of "
             f"{MAX_IMAGE_DIMENSION}x{MAX_IMAGE_DIMENSION}."
         )
-
     height, width = image.shape
-    row_transformed = np.zeros((height, width), dtype=np.complex128)
-    for row in range(height):
-        row_transformed[row, :] = direct_dft(image[row, :])
-
-    result = np.zeros((height, width), dtype=np.complex128)
-    for column in range(width):
-        result[:, column] = direct_dft(row_transformed[:, column])
-    return result
+    samples = image.astype(np.float64)
+    # W is symmetric, so right-multiplying transforms every row and
+    # left-multiplying transforms every column.
+    return dft_matrix(height) @ (samples @ dft_matrix(width))
 
 
 def idft2(spectrum: np.ndarray) -> np.ndarray:
-    """Apply the direct IDFT to rows and then columns of a 2D spectrum."""
+    """Separable 2D inverse DFT with 1/(H W) normalization."""
     values = _validate_spectrum(spectrum)
     height, width = values.shape
-    row_inverted = np.zeros((height, width), dtype=np.complex128)
-    for row in range(height):
-        row_inverted[row, :] = direct_idft(values[row, :])
+    data = values.astype(np.complex128)
+    return dft_matrix(height, inverse=True) @ (data @ dft_matrix(width, inverse=True))
 
-    result = np.zeros((height, width), dtype=np.complex128)
-    for column in range(width):
-        result[:, column] = direct_idft(row_inverted[:, column])
-    return result
+
+def _centering_indices(height: int, width: int, centered: bool = True):
+    """Index arrays that move frequency (0, 0) to (height // 2, width // 2)."""
+    row_shift = height // 2 if centered else 0
+    column_shift = width // 2 if centered else 0
+    rows = (np.arange(height) - row_shift) % height
+    columns = (np.arange(width) - column_shift) % width
+    return np.ix_(rows, columns)
 
 
 def magnitude_spectrum(spectrum: np.ndarray, *, centered: bool = True) -> np.ndarray:
     """Return log(1+|F|), optionally shifted so DC is at the display center."""
     values = _validate_spectrum(spectrum)
     height, width = values.shape
-    display = np.zeros((height, width), dtype=np.float64)
-    row_shift = height // 2 if centered else 0
-    column_shift = width // 2 if centered else 0
-    for row in range(height):
-        for column in range(width):
-            target_row = (row + row_shift) % height
-            target_column = (column + column_shift) % width
-            display[target_row, target_column] = math.log1p(abs(values[row, column]))
-    return display
+    magnitude = np.log1p(np.abs(values)).astype(np.float64)
+    # display[(r + shift) % H, ...] = magnitude[r, ...]
+    return magnitude[_centering_indices(height, width, centered)]
 
 
-def reconstruct_uint8(spectrum: np.ndarray, *, tolerance: float = 1e-9) -> np.ndarray:
-    """Invert a spectrum and convert a near-real result to displayable uint8."""
+def _round_half_up_uint8(values: np.ndarray) -> np.ndarray:
+    return np.floor(np.clip(values, 0.0, 255.0) + 0.5).astype(np.uint8)
+
+
+def _validate_tolerance(tolerance) -> float:
     if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)):
         raise TypeError("Tolerance must be a positive finite real number.")
     if not math.isfinite(float(tolerance)) or tolerance <= 0:
         raise ValueError("Tolerance must be a positive finite real number.")
+    return float(tolerance)
+
+
+def _near_real_inverse(spectrum: np.ndarray, tolerance: float) -> np.ndarray:
     reconstructed = idft2(spectrum)
-    imaginary_residual = float(np.max(np.abs(reconstructed.imag)))
+    residual = float(np.max(np.abs(reconstructed.imag)))
     scale = max(1.0, float(np.max(np.abs(reconstructed.real))))
-    if imaginary_residual > float(tolerance) * scale:
+    if residual > tolerance * scale:
         raise ValueError("Inverse result has a material imaginary residual.")
+    return reconstructed.real.astype(np.float64, copy=True)
 
-    result = np.zeros(reconstructed.shape, dtype=np.uint8)
-    for row in range(reconstructed.shape[0]):
-        for column in range(reconstructed.shape[1]):
-            value = float(reconstructed[row, column].real)
-            value = min(255.0, max(0.0, value))
-            result[row, column] = np.uint8(math.floor(value + 0.5))
-    return result
 
+def reconstruct_uint8(spectrum: np.ndarray, *, tolerance: float = 1e-9) -> np.ndarray:
+    """Invert a spectrum and convert a near-real result to displayable uint8."""
+    limit = _validate_tolerance(tolerance)
+    return _round_half_up_uint8(_near_real_inverse(spectrum, limit))
+
+
+def reconstructed_real(spectrum: np.ndarray, *, tolerance: float = 1e-9) -> np.ndarray:
+    """Return a near-real inverse as signed float64 without clipping information."""
+    limit = _validate_tolerance(tolerance)
+    return _near_real_inverse(spectrum, limit)
+
+
+# ---------------------------------------------------------------------------
+# Ideal low-pass / high-pass filtering.
+# ---------------------------------------------------------------------------
 
 def _validate_frequency_shape(shape: tuple[int, int]) -> tuple[int, int]:
     if not isinstance(shape, tuple) or len(shape) != 2:
@@ -161,7 +208,7 @@ def _validate_frequency_shape(shape: tuple[int, int]) -> tuple[int, int]:
         raise ValueError("Shape dimensions must be positive.")
     if max(shape) > MAX_IMAGE_DIMENSION:
         raise ValueError(
-            "Mask dimensions exceed the educational limit of "
+            "Mask dimensions exceed the direct-DFT limit of "
             f"{MAX_IMAGE_DIMENSION}x{MAX_IMAGE_DIMENSION}."
         )
     return height, width
@@ -181,18 +228,13 @@ def _validate_cutoff(shape: tuple[int, int], cutoff: float) -> float:
 
 
 def ideal_low_pass_mask(shape: tuple[int, int], cutoff: float) -> np.ndarray:
-    """Return a centered circular ideal low-pass mask, inclusive at cutoff."""
+    """Centered circular mask H(u, v) = 1 if D(u, v) <= D0 else 0."""
     height, width = _validate_frequency_shape(shape)
     cutoff_value = _validate_cutoff(shape, cutoff)
-    center_row = height // 2
-    center_column = width // 2
-    mask = np.zeros((height, width), dtype=np.float64)
-    for row in range(height):
-        for column in range(width):
-            distance = math.hypot(row - center_row, column - center_column)
-            if distance <= cutoff_value:
-                mask[row, column] = 1.0
-    return mask
+    rows = np.arange(height, dtype=np.float64)[:, None] - height // 2
+    columns = np.arange(width, dtype=np.float64)[None, :] - width // 2
+    distance = np.hypot(rows, columns)
+    return (distance <= cutoff_value).astype(np.float64)
 
 
 def ideal_high_pass_mask(shape: tuple[int, int], cutoff: float) -> np.ndarray:
@@ -215,17 +257,11 @@ def apply_centered_mask(spectrum: np.ndarray, mask: np.ndarray) -> np.ndarray:
         raise ValueError("Mask values must lie in the closed interval [0, 1].")
 
     height, width = values.shape
-    result = np.zeros(values.shape, dtype=np.complex128)
-    row_shift = height // 2
-    column_shift = width // 2
-    for row in range(height):
-        for column in range(width):
-            mask_row = (row + row_shift) % height
-            mask_column = (column + column_shift) % width
-            result[row, column] = values[row, column] * float(
-                mask[mask_row, mask_column]
-            )
-    return result
+    # Unshifted frequency (r, c) sits at centered position ((r + H//2) % H, ...).
+    rows = (np.arange(height) + height // 2) % height
+    columns = (np.arange(width) + width // 2) % width
+    unshifted_mask = mask.astype(np.float64)[np.ix_(rows, columns)]
+    return values.astype(np.complex128) * unshifted_mask
 
 
 def frequency_filter(
@@ -244,22 +280,6 @@ def frequency_filter(
     return spectrum, mask, filtered, reconstructed
 
 
-def reconstructed_real(
-    spectrum: np.ndarray, *, tolerance: float = 1e-9
-) -> np.ndarray:
-    """Return a near-real inverse as signed float64 without clipping information."""
-    if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)):
-        raise TypeError("Tolerance must be a positive finite real number.")
-    if not math.isfinite(float(tolerance)) or tolerance <= 0:
-        raise ValueError("Tolerance must be a positive finite real number.")
-    reconstructed = idft2(spectrum)
-    residual = float(np.max(np.abs(reconstructed.imag)))
-    scale = max(1.0, float(np.max(np.abs(reconstructed.real))))
-    if residual > float(tolerance) * scale:
-        raise ValueError("Inverse result has a material imaginary residual.")
-    return reconstructed.real.astype(np.float64, copy=True)
-
-
 def signed_frequency_display(values: np.ndarray) -> np.ndarray:
     """Map signed real filter output to uint8 with mathematical zero at 128."""
     if not isinstance(values, np.ndarray):
@@ -273,10 +293,5 @@ def signed_frequency_display(values: np.ndarray) -> np.ndarray:
     maximum = float(np.max(np.abs(values)))
     if maximum == 0.0:
         return np.full(values.shape, 128, dtype=np.uint8)
-    display = np.zeros(values.shape, dtype=np.uint8)
-    for row in range(values.shape[0]):
-        for column in range(values.shape[1]):
-            mapped = 128.0 + 127.0 * float(values[row, column]) / maximum
-            mapped = min(255.0, max(0.0, mapped))
-            display[row, column] = np.uint8(math.floor(mapped + 0.5))
-    return display
+    mapped = 128.0 + 127.0 * values.astype(np.float64) / maximum
+    return _round_half_up_uint8(mapped)

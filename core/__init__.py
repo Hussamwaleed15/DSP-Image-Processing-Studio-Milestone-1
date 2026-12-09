@@ -1,5 +1,5 @@
 """GUI-independent image-processing package.
 
-Phase 1 defines module ownership only. Mathematical algorithms begin after the
-Phase 2 image representation contract is approved.
+Every module here operates on canonical uint8 NumPy images (see
+``core.image_manager``) and has no dependency on Tkinter.
 """

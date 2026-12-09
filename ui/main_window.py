@@ -1,7 +1,8 @@
-"""Phase 10 integrated Tkinter application."""
+"""Main Tkinter window of the DSP Image Processing Studio."""
 
 from __future__ import annotations
 
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -17,13 +18,13 @@ CATEGORIES = (
     ("Point Operations", "Brightness, contrast, negative, gamma, and threshold controls."),
     ("Spatial Filtering", "Mean, Gaussian, median, sharpen, edge, and emboss controls."),
     ("Histogram Processing", "Histogram display, equalization, and contrast controls."),
-    ("Frequency Domain", "Spectrum and approved low/high-pass filter controls."),
+    ("Frequency Domain", "Magnitude spectrum and ideal low/high-pass filters."),
     ("Geometric", "Translation, scaling, rotation, and interpolation controls."),
 )
 
 
 class StudioApplication:
-    """Own GUI presentation and approved image-session state only."""
+    """Own GUI presentation and the image-editing session state."""
 
     def __init__(self, root: tk.Tk, *, dialogs=filedialog, messages=messagebox):
         self.root = root
@@ -35,11 +36,13 @@ class StudioApplication:
         self._history_entries = []
         self.last_signed_result = None
         self.last_processing_seconds = None
+        self._busy = False
+        self._close_requested = False
         self._build()
         self._update_actions()
 
     def _build(self) -> None:
-        self.root.title("DSP Image Processing Studio — Phase 9 Approved / Phase 10 Integrated — Final Release")
+        self.root.title("DSP Image Processing Studio")
         self.root.geometry("1180x720")
         self.root.minsize(880, 560)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
@@ -50,7 +53,7 @@ class StudioApplication:
         header = ttk.Frame(shell)
         header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
         ttk.Label(header, text="DSP Image Processing Studio", font=("Segoe UI", 18, "bold")).pack(side="left")
-        ttk.Label(header, text="Phase 10 Full System Integration", foreground="#4b5563").pack(side="left", padx=16)
+        ttk.Label(header, text="Image processing implemented from scratch", foreground="#4b5563").pack(side="left", padx=16)
         self.open_button = ttk.Button(header, text="Open Image", command=self.open_image)
         self.open_button.pack(side="right", padx=(6, 0))
         self.save_button = ttk.Button(header, text="Save As…", command=self.save_as)
@@ -91,12 +94,52 @@ class StudioApplication:
         return self.state.current if self.state.has_image else None
 
     def _set_busy(self, busy: bool, text: str | None = None) -> None:
+        self._busy = busy
         self.open_button.configure(state="disabled" if busy else "normal")
+        if busy:
+            # Block every other action until the running one finishes.
+            for button in (self.save_button, self.reset_button, self.undo_button):
+                button.configure(state="disabled")
+            for panel in self.operation_panels:
+                panel.set_enabled(False)
+        try:
+            self.root.configure(cursor="watch" if busy else "")
+        except tk.TclError:
+            pass
         if text:
             self.status.set(text)
         self.root.update_idletasks()
         if not busy:
             self._update_actions()
+
+    def _run_in_background(self, function):
+        """Run ``function`` in a worker thread while the window keeps repainting.
+
+        The call still returns the result (or raises the error) synchronously,
+        so callers and tests see the same behaviour as a direct call.  NumPy
+        releases the GIL during large array operations, which lets Tk redraw
+        the window instead of freezing on big images.
+        """
+        outcome = {}
+
+        def work():
+            try:
+                outcome["value"] = function()
+            except BaseException as exc:  # re-raised in the GUI thread
+                outcome["error"] = exc
+
+        worker = threading.Thread(target=work, name="dsp-operation", daemon=True)
+        worker.start()
+        worker.join(0.05)
+        while worker.is_alive():
+            try:
+                self.root.update()
+            except tk.TclError:
+                pass
+            worker.join(0.03)
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome["value"]
 
     def _update_actions(self) -> None:
         loaded = self.state.has_image
@@ -119,13 +162,22 @@ class StudioApplication:
         if current is not None:
             self.processed_view.show(current)
 
-    def _record_history(self, request, elapsed, policy=None) -> None:
+    def _refresh_history(self) -> None:
+        texts = [text for text, _undoable in self._history_entries]
+        self.history.set("\n".join(texts[-4:]) if texts else "No operations yet.")
+
+    def _record_history(self, request, elapsed, policy=None, *, changed_image=True, note=None) -> None:
         parameters = ", ".join(f"{key}={value}" for key, value in request["parameters"].items()) or "no parameters"
         entry = f"{request['operation']} ({parameters}) — {elapsed * 1000:.3f} ms"
+        if note:
+            entry += f" — {note}"
         if policy:
             entry += " — signed display mapping"
-        self._history_entries.append(entry)
-        self.history.set("\n".join(self._history_entries[-4:]))
+        if not changed_image:
+            entry += " — view only"
+        # Only entries that changed the image correspond to an undo snapshot.
+        self._history_entries.append((entry, changed_image))
+        self._refresh_history()
 
     def _execute_request(self, request) -> None:
         """Run one validated operation atomically against the current image."""
@@ -134,26 +186,30 @@ class StudioApplication:
             current = self.state.current
             if current is None:
                 raise RuntimeError("Load an image before applying an operation.")
-            # Legacy Phase 9 contract tests inject state directly without opening
-            # a synchronized viewer session. Keep that validation seam side-effect
-            # free; every real loaded Phase 10 session has both viewers populated.
-            if not self.original_view.has_image or not self.processed_view.has_image:
-                self.status.set("Request validated outside a loaded viewer session.")
-                return
-            outcome = dispatch_operation(request, current)
+            outcome = self._run_in_background(lambda: dispatch_operation(request, current))
             if outcome.image is not None:
                 self.state.apply_result(outcome.image)
                 self._render_current()
             self._show_visualization(outcome.visualization, outcome.visualization_data)
             self.last_signed_result = None if outcome.signed_result is None else outcome.signed_result.copy()
             self.last_processing_seconds = outcome.elapsed_seconds
-            self._record_history(request, outcome.elapsed_seconds, outcome.display_policy)
-            self.status.set(f"Completed {request['operation']} in {outcome.elapsed_seconds * 1000:.3f} ms.")
+            self._record_history(
+                request, outcome.elapsed_seconds, outcome.display_policy,
+                changed_image=outcome.image is not None, note=outcome.note,
+            )
+            message = f"Completed {request['operation']} in {outcome.elapsed_seconds * 1000:.3f} ms."
+            if outcome.note:
+                message += f" ({outcome.note})"
+            self.status.set(message)
+        except Exception as exc:
+            self.status.set(f"{request['operation']} failed: {exc}")
+            raise
         finally:
             self._set_busy(False)
+            self._finish_pending_close()
 
     def run_controlled(self, callback) -> None:
-        """Testable busy-state wrapper for future Phase 10 adapters."""
+        """Run a callback while the window shows its busy state."""
         self._set_busy(True, "Working…")
         try:
             callback()
@@ -204,9 +260,13 @@ class StudioApplication:
     def undo(self) -> None:
         try:
             self.processed_view.show(self.state.undo())
+            # Drop view-only entries recorded after the last image change, then
+            # the entry of the change that was just undone.
+            while self._history_entries and not self._history_entries[-1][1]:
+                self._history_entries.pop()
             if self._history_entries:
                 self._history_entries.pop()
-            self.history.set("\n".join(self._history_entries[-4:]) if self._history_entries else "No operations yet.")
+            self._refresh_history()
             self.visualization.clear()
             self.last_signed_result = None
             self.status.set("Last processed state restored.")
@@ -217,7 +277,7 @@ class StudioApplication:
     def reset(self) -> None:
         try:
             self.processed_view.show(self.state.reset())
-            self._history_entries.append("reset to original")
+            self._history_entries.append(("reset to original", True))
             self.history.set("Reset to original image.")
             self.visualization.clear()
             self.last_signed_result = None
@@ -226,7 +286,18 @@ class StudioApplication:
             self.status.set(str(exc))
         self._update_actions()
 
+    def _finish_pending_close(self) -> None:
+        if self._close_requested:
+            self._close_requested = False
+            self.close()
+
     def close(self) -> None:
+        if self._busy:
+            # Closing mid-operation would destroy widgets the result is about
+            # to update; close as soon as the operation finishes instead.
+            self._close_requested = True
+            self.status.set("Closing after the current operation finishes…")
+            return
         self.visualization.close()
         self.root.destroy()
 
