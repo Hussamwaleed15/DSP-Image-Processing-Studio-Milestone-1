@@ -129,7 +129,21 @@ self-test steps and publishes the executable as a private workflow artifact.
 | `docs/` | Mathematics, architecture, requirements traceability, and course mapping |
 | `docs/project-history/` | Internal process reports kept for reference |
 
+## Samples and demonstration
+
+The [replacement walkthrough](demo/DSP-Image-Processing-Studio-demo.mp4)
+uses every image listed in the [sample source and license notes](samples/README.md).
+It shows the live Windows GUI through scripted actions and uses still captures
+with captions. See the [clean Windows test checklist](docs/CLEAN_WINDOWS_TEST.md)
+for the standalone build.
+
 ## Team responsibilities
+
+The list below records the approved task allocation. The preserved Git
+history identifies Hussam Waleed Elgandour as the commit author. Individual
+implementation credits for the six assignments have not been independently
+verified. Claude's recovered changes were integrated in the Milestone 1
+baseline. Codex prepared the replacement media and executed release checks.
 
 1. Point operations
 2. Spatial filtering and convolution
