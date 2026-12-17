@@ -142,8 +142,7 @@ for the standalone build.
 The table below records the approved task allocation. The preserved Git
 history identifies Hussam Waleed Elgandour as the commit author. Individual
 implementation credits for the six assignments have not been independently
-verified. Claude's recovered changes were integrated in the Milestone 1
-baseline. Codex prepared the replacement media and executed release checks.
+verified.
 
 The team lead confirmed the following member-to-role allocation for Team T22.
 
