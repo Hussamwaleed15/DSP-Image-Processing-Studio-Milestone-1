@@ -15,28 +15,20 @@ PNG save/load round trip, and the GUI registry containing all 21 operations.
 
 ## Media recovery findings
 
-Claude's recovered `improvements` branch contains two commits on top of the
-approved release. Neither commit contains the demo video or any of the six
-named sample images. The recovered binary-safe Git diff therefore could not
-restore files that were never tracked in that branch.
+At the time of this verification, the recovered `improvements` branch
+contained two commits on top of the approved release. Neither commit
+contained the original demo video or the six named sample images, so the
+recovered binary-safe Git diff could not restore those files.
 
-Not found in the project, recovered patch, local Claude data, Codex attachment
-cache, Downloads, Desktop, or OneDrive:
+The original media were not available in the inspected project, patch,
+attachment cache, Downloads, Desktop, or OneDrive. The owner had reported
+uploading the video elsewhere, but its original bytes were not available
+to the verification environment.
 
-- `DSP-Image-Processing-Studio-demo.mp4`
-- `coffee.png`
-- `cat.png`
-- `low_contrast.png`
-- `salt_pepper_noise.png`
-- `hubble_512.png`
-- `small_rocket.png`
-
-The owner reports that the video was uploaded to a ChatGPT conversation, but
-that conversation's binary attachment is not exposed to this Codex chat or its
-attachment API. Reattaching the original file to this chat is the minimum
-manual action needed to include and review it. The six sample images likewise
-need their original bytes or authoritative download sources; substitutes were
-not fabricated.
+This is a historical recovery record. The repository now includes a
+replacement walkthrough in `demo/` and six reproducible synthetic samples
+documented in `samples/README.md`. These do not establish recovery of the
+original media.
 
 ## Clean Windows limitation
 
