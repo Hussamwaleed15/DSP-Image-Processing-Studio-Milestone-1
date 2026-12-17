@@ -149,12 +149,12 @@ The team lead confirmed the following member-to-role allocation for Team T22.
 
 | Member | Full name | Responsibility |
 |---|---|---|
-| 1 | حسام وليد صبري | Point operations: brightness, contrast, negative, RGB-to-grayscale, gamma correction, and thresholding. |
-| 2 | ريمون عاطف وليم | Spatial filtering and convolution: mean, Gaussian, median, sharpening, Sobel edge detection, and emboss. |
-| 3 | انس عبدالفتاح حافظ | Histogram processing: histogram calculation/display, equalization, and contrast stretching. |
-| 4 | شهد علي حسين | DFT/IDFT and frequency filtering: direct transforms, magnitude spectrum, and ideal low-pass/high-pass filtering. |
-| 5 | عمرو ايمن عبدالحليم عبدالعال | Geometric transformations and interpolation: translation, scaling, rotation, nearest-neighbour, and bilinear interpolation. |
-| 6 | محمود محمد محمود سلامه | GUI, image loading/saving and state management, operation integration, undo/reset, and testing. |
+| 1 | ريمون عاطف وليم | Point operations: brightness, contrast, negative, RGB-to-grayscale, gamma correction, and thresholding. |
+| 2 | انس عبدالفتاح حافظ | Spatial filtering and convolution: mean, Gaussian, median, sharpening, Sobel edge detection, and emboss. |
+| 3 | حسام وليد صبري | Histogram processing: histogram calculation/display, equalization, and contrast stretching. |
+| 4 | عمرو ايمن عبدالحليم عبدالعال | DFT/IDFT and frequency filtering: direct transforms, magnitude spectrum, and ideal low-pass/high-pass filtering. |
+| 5 | محمود محمد محمود سلامه | Geometric transformations and interpolation: translation, scaling, rotation, nearest-neighbour, and bilinear interpolation. |
+| 6 | شهد علي حسين | GUI, image loading/saving and state management, operation integration, undo/reset, and testing. |
 
 ## Known limitations
 
