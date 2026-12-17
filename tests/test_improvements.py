@@ -62,8 +62,8 @@ def test_median_strip_processing_matches_single_pass(monkeypatch):
 # --- GUI history and auto-grayscale ----------------------------------------
 
 @pytest.fixture
-def studio():
-    root = tk.Tk()
+def studio(new_tk_root):
+    root = new_tk_root()
     root.withdraw()
     app = StudioApplication(root)
     yield app

@@ -7,8 +7,8 @@ from ui.main_window import StudioApplication
 from ui.visualization_panel import VisualizationPanel
 
 @pytest.fixture(scope="module")
-def app():
- try: root=tk.Tk()
+def app(new_tk_root):
+ try: root=new_tk_root()
  except tk.TclError as exc: pytest.skip(str(exc))
  root.withdraw(); studio=StudioApplication(root); root.update_idletasks(); yield root,studio
  try:

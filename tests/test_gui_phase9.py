@@ -84,9 +84,9 @@ class FakeMessages:
 
 
 @pytest.fixture
-def gui():
+def gui(new_tk_root):
     try:
-        root = tk.Tk()
+        root = new_tk_root()
     except tk.TclError as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
     root.withdraw()

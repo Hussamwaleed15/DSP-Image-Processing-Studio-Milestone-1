@@ -9,9 +9,9 @@ from ui.main_window import StudioApplication
 
 
 @pytest.fixture(scope="module")
-def app():
+def app(new_tk_root):
     try:
-        root = tk.Tk()
+        root = new_tk_root()
     except tk.TclError as exc:
         pytest.skip(str(exc))
     root.withdraw()

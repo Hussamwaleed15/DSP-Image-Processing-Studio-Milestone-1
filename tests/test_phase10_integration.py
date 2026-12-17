@@ -13,8 +13,8 @@ from ui.main_window import StudioApplication
 
 
 @pytest.fixture(scope="module")
-def integrated_app():
-    root = tk.Tk()
+def integrated_app(new_tk_root):
+    root = new_tk_root()
     root.withdraw()
     app = StudioApplication(root)
     root.update_idletasks()
