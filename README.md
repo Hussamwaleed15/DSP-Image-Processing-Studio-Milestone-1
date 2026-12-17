@@ -139,18 +139,22 @@ for the standalone build.
 
 ## Team responsibilities
 
-The list below records the approved task allocation. The preserved Git
+The table below records the approved task allocation. The preserved Git
 history identifies Hussam Waleed Elgandour as the commit author. Individual
 implementation credits for the six assignments have not been independently
 verified. Claude's recovered changes were integrated in the Milestone 1
 baseline. Codex prepared the replacement media and executed release checks.
 
-1. Point operations
-2. Spatial filtering and convolution
-3. Histogram processing
-4. DFT/IDFT and frequency filtering
-5. Geometric transformations and interpolation
-6. GUI, image state, integration, and testing
+The team lead confirmed the following member-to-role allocation for Team T22.
+
+| Member | Full name | Responsibility |
+|---|---|---|
+| 1 | حسام وليد صبري | Point operations: brightness, contrast, negative, RGB-to-grayscale, gamma correction, and thresholding. |
+| 2 | ريمون عاطف وليم | Spatial filtering and convolution: mean, Gaussian, median, sharpening, Sobel edge detection, and emboss. |
+| 3 | انس عبدالفتاح حافظ | Histogram processing: histogram calculation/display, equalization, and contrast stretching. |
+| 4 | شهد علي حسين | DFT/IDFT and frequency filtering: direct transforms, magnitude spectrum, and ideal low-pass/high-pass filtering. |
+| 5 | عمرو ايمن عبدالحليم عبدالعال | Geometric transformations and interpolation: translation, scaling, rotation, nearest-neighbour, and bilinear interpolation. |
+| 6 | محمود محمد محمود سلامه | GUI, image loading/saving and state management, operation integration, undo/reset, and testing. |
 
 ## Known limitations
 
